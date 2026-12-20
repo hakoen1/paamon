@@ -407,7 +407,21 @@ function today(){
   const tick = () => { const el = $('clock'); if (!el) return clearInterval(clockTimer); el.textContent = new Date().toLocaleTimeString('he-IL'); };
   clearInterval(clockTimer); tick(); clockTimer = setInterval(tick, 1000);
 }
-function heb(d){ try { return new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day:'numeric', month:'long', year:'numeric' }).format(d); } catch { return ''; } }
+/* תאריך עברי באותיות (י׳ בטבת תשפ״ז) */
+function gem(n){
+  n = n % 1000; let s = '';
+  while (n >= 400){ s += 'ת'; n -= 400; }
+  const H = ['', 'ק','ר','ש'], T = ['', 'י','כ','ל','מ','נ','ס','ע','פ','צ'], U = ['', 'א','ב','ג','ד','ה','ו','ז','ח','ט'];
+  s += H[Math.floor(n/100)]; n %= 100;
+  if (n === 15) s += 'טו'; else if (n === 16) s += 'טז'; else s += T[Math.floor(n/10)] + U[n%10];
+  return s.length > 1 ? s.slice(0,-1) + '״' + s.slice(-1) : s + '׳';
+}
+function hebParts(d){
+  const p = {}; new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day:'numeric', month:'long', year:'numeric' }).formatToParts(d).forEach(x => p[x.type] = x.value);
+  return { day: gem(+p.day), month: p.month, year: gem(+p.year) };
+}
+function heb(d){ try { const h = hebParts(d); return `${h.day} ב${h.month} ${h.year}`; } catch { return ''; } }
+function hebShort(d){ try { const h = hebParts(d); return `${h.day} ${h.month}`; } catch { return ''; } }
 const bellName = id => byId(S.bells, id)?.name || '';
 async function sendCmd(kind, ref){
   const online = S.devices.filter(d => d.last_seen && (Date.now() - new Date(d.last_seen)) < 45000);
@@ -662,7 +676,7 @@ function calendar(){
   for (let i = 0; i < first.getDay(); i++) cells += '<div class="d blank"></div>';
   for (let day = 1; day <= daysIn; day++){
     const dt = new Date(m.getFullYear(), m.getMonth(), day), key = ymd(dt), o = S.overrides.find(x => x.day === key);
-    let hebDay = ''; try { hebDay = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day:'numeric', month:'short' }).format(dt); } catch {}
+    const hebDay = hebShort(dt);
     cells += `<div class="d ${key===todayS?'today':''} ${o?(o.kind==='off'?'off':'alt'):''} ${dt.getDay()===6?'sat':''}" ${A?`onclick="dayEdit('${key}')"`:''}>
       <span class="num">${day}</span><span class="heb">${hebDay}</span>
       <div class="lbl">${o ? (o.kind==='off' ? '⛔ ' : '▤ ' + esc(byId(S.schedules,o.schedule_id)?.name||'') + ' ') + esc(o.note||'') : ''}</div></div>`;
