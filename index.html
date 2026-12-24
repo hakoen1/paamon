@@ -545,22 +545,28 @@ function bells(){
     <div class="card">${S.bells.length ? `<table><tr><th>שם</th><th>צליל</th><th></th></tr>
       ${S.bells.map(b => { const s = byId(S.sounds, b.sound_id); return `<tr>
         <td><span class="dot" style="background:${b.color}"></span>${esc(b.name)}</td>
-        <td>${s ? `${esc(s.name)} <button class="btn small ghost" onclick="preview('${s.id}')">▶</button>` : '<span class="tag off">לא נבחר צליל</span>'}</td>
+        <td>${s ? `${esc(s.name)} <button class="btn small ghost" onclick="preview('${s.id}')">▶</button>` : '<span class="tag off">לא נבחר צליל</span>'}${b.fade_in_sec ? ` <span class="tag brass">מתגבר תוך ${b.fade_in_sec} שניות</span>` : ''}</td>
         <td style="text-align:left;white-space:nowrap"><button class="btn small" onclick="sendCmd('ring','${b.id}')">🔔 צלצל עכשיו</button>
           ${A ? `<button class="btn small ghost" onclick="bellEdit('${b.id}')">עריכה</button><button class="btn small danger" onclick="bellDel('${b.id}')">✕</button>` : ''}</td></tr>`; }).join('')}
     </table>` : '<div class="empty">אין סוגי צלצולים</div>'}</div>`;
 }
 function bellEdit(id){
   const b = id ? byId(S.bells, id) : null;
+  // השדה קיים רק אחרי הרצת update2.sql במסד הנתונים
+  const canFade = !S.bells.length || 'fade_in_sec' in S.bells[0];
+  const cur = b?.fade_in_sec || 0, fades = [...new Set([0,3,5,10,15,20,30,60,cur])].sort((x,y) => x-y);
   modal(`<h2>${b ? 'עריכת סוג צלצול' : 'סוג צלצול חדש'}</h2>
     <label>שם</label><input id="mName" value="${esc(b?.name||'')}" placeholder="למשל: כניסה לשיעור">
     <div class="row" style="align-items:flex-end"><div><label>צבע</label><input id="mColor" type="color" value="${b?.color || '#E8B04B'}"></div>
     <div class="grow"><label>צליל</label><select id="mSound"><option value="">ללא</option>
       ${S.sounds.map(s => `<option value="${s.id}" ${s.id===b?.sound_id?'selected':''}>${esc(s.name)}${s.kind==='song'?' (שיר)':''}</option>`).join('')}</select></div></div>
+    ${canFade ? `<label>התחלה הדרגתית (מעוצמה נמוכה לגבוהה)</label><select id="mFade">
+      ${fades.map(f => `<option value="${f}" ${f===cur?'selected':''}>${f ? `מתגבר תוך ${f} שניות` : 'ללא - מיד בעוצמה המלאה'}</option>`).join('')}</select>` : ''}
     ${!S.sounds.length ? '<p class="muted">עדיין לא נוספו צלילים. מוסיפים אותם בתוכנת פעמון במחשב (כפתור "ניהול").</p>' : ''}`,
     async () => {
       const name = $('mName').value.trim(); if (!name) return false;
       const row = { name, color:$('mColor').value, sound_id:$('mSound').value || null };
+      if (canFade) row.fade_in_sec = +$('mFade').value;
       if (b) await run(sb.from('bell_types').update(row).eq('id', b.id), 'נשמר');
       else await run(sb.from('bell_types').insert({ ...row, institution_id:S.inst.id, sort:S.bells.length+1 }), 'נוסף');
       refresh();
