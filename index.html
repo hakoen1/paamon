@@ -188,6 +188,7 @@
   #player{position:fixed;z-index:20;bottom:18px;left:24px;right:260px;max-width:860px;margin:0 auto;background:#fff;border:1px solid #CBC5EE;border-radius:16px;box-shadow:0 12px 36px rgba(40,30,120,.24);padding:12px 18px;display:flex;gap:16px;align-items:center;justify-content:space-between}
   #player .p-text{min-width:0} #player .p-text b,#player .p-text small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #player small{color:var(--muted);font-size:13px}
   #player .p-ctl{display:flex;gap:8px;direction:ltr;flex:none} #player .p-ctl svg{width:20px;height:20px;display:block;fill:currentColor;stroke:currentColor;stroke-width:2.200;stroke-linecap:round;stroke-linejoin:round} #player .btn{padding:9px 13px}
+  #player .p-text{flex:1} .p-prog{display:flex;align-items:center;gap:12px;margin-top:7px;direction:ltr;flex-direction:row-reverse} .p-bar{flex:1;height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;direction:rtl} .p-bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--honey)} #plTime{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
   body.playing main{padding-bottom:110px} #toast{bottom:104px}
 
   #auth{background:linear-gradient(135deg,#EFEDFD,#F9F8FF 45%,#E9F1FC)}
@@ -267,7 +268,8 @@
 
 <div id="modalBg" class="hidden" onclick="if(event.target===this)closeModal()"><div id="modal"></div></div>
 <div id="player" class="hidden" role="region" aria-label="מתנגן עכשיו">
-  <div class="p-text"><b id="plTitle"></b><small id="plSub"></small></div>
+  <div class="p-text"><b id="plTitle"></b><small id="plSub"></small>
+    <div class="p-prog hidden" id="plProg"><div class="p-bar"><i id="plFill"></i></div><span id="plTime"></span></div></div>
   <div class="p-ctl">
     <button class="btn p-list" id="plPrev" onclick="playerCmd('prev')" title="השיר הקודם" aria-label="השיר הקודם"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5.500 9 12l9 6.500z"/></svg></button>
     <button class="btn" id="plPause" onclick="playerCmd('pause')" title="השהיה / המשך" aria-label="השהיה או המשך"></button>
@@ -495,7 +497,7 @@ const PLAYER_IDS = { next:'00000000-0000-4000-8000-000000000001', prev:'00000000
 const isLive = d => d.last_seen && (Date.now() - new Date(d.last_seen)) < 45000;
 function showPlayer(){
   const d = S.inst && !$('app').classList.contains('hidden') ? (S.devices || []).find(x => isLive(x) && x.status?.playing) : null;
-  $('player').classList.toggle('hidden', !d); document.body.classList.toggle('playing', !!d);
+  $('player').classList.toggle('hidden', !d); document.body.classList.toggle('playing', !!d); syncProgress(d);
   if (!d) return;
   const st = d.status, list = st.song_count > 1;
   $('plTitle').textContent = st.playing;
@@ -504,6 +506,30 @@ function showPlayer(){
   $('plPause').classList.toggle('hidden', st.paused === undefined);
   $('plPause').innerHTML = st.paused ? '<svg viewBox="0 0 24 24"><path d="M8 5.500 18 12 8 18.500z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12"/></svg>';
 }
+/* המיקום בשיר: מתקבל מהמחשב כל כמה שניות, ובין לבין מתקדם כאן לבד */
+let prog = null;
+function syncProgress(d){
+  const st = d?.status, len = +st?.song_len || 0;
+  if (!len || !st.playing){ prog = null; return drawProgress(); }
+  const key = d.id + '|' + st.playing + '|' + st.song_no, stamp = d.last_seen;
+  if (prog && prog.key === key && prog.stamp === stamp && prog.paused === !!st.paused) return;
+  const late = (Date.now() - new Date(stamp)) / 1000;
+  const at = (+st.song_at || 0) + (st.paused || late < 0 || late > 12 ? 0 : late);
+  // הפרש קטן לא מתקנים, כדי שהפס לא יקפוץ
+  const keep = prog && prog.key === key && !st.paused && !prog.paused && Math.abs(progressNow() - at) < 2;
+  prog = { key, stamp, len, paused: !!st.paused, at: keep ? progressNow() : at, t: Date.now() };
+  drawProgress();
+}
+const progressNow = () => Math.min(prog.len, prog.at + (prog.paused ? 0 : (Date.now() - prog.t) / 1000));
+const mmss = x => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0');
+function drawProgress(){
+  $('plProg').classList.toggle('hidden', !prog);
+  if (!prog) return;
+  const at = progressNow();
+  $('plFill').style.width = (at / prog.len * 100) + '%';
+  $('plTime').textContent = mmss(at) + ' / ' + mmss(prog.len);
+}
+setInterval(() => { if (prog && !document.hidden) drawProgress(); }, 500);
 async function pollPlayer(){
   if (!S.inst || document.hidden || $('app').classList.contains('hidden')) return showPlayer();
   const { data } = await sb.from('devices').select('*').eq('institution_id', S.inst.id).order('created_at');
